@@ -57,12 +57,27 @@ app.get('/', (req, res) => {
   });
 });
 
-// Health check
+// Health check (does not require database connection)
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     success: true,
     message: 'TaskFlow server is healthy!'
   });
+});
+
+// Connect to MongoDB before processing API requests
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error('Database connection failed:', error.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Database connection failed.'
+    });
+  }
 });
 
 // Authentication routes
@@ -97,20 +112,21 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start server
-const startServer = async () => {
-  try {
-    await connectDB();
+// Local development server
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
 
-    const PORT = process.env.PORT || 5000;
-
-    app.listen(PORT, () => {
-      console.log(`TaskFlow server running on port ${PORT}`);
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`TaskFlow server running on port ${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Server startup failed:', error.message);
+      process.exit(1);
     });
-  } catch (error) {
-    console.error('Server startup failed:', error.message);
-    process.exit(1);
-  }
-};
+}
 
-startServer();
+// Export Express app for Vercel
+module.exports = app;
